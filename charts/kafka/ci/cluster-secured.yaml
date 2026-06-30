@@ -25,11 +25,11 @@ probes:
         saslMechanism: SCRAM-SHA-512
         username: kafka-client
         passwordSecretRef:
-          name: vault-kafka-secret
+          name: kafka-credentials
           key: client-passwords
         truststoreLocation: /opt/kafka/config/certs/kafka.truststore.jks
         truststorePasswordSecretRef:
-          name: vault-kafka-secret
+          name: kafka-credentials
           key: truststore-password
 
 security:
@@ -40,12 +40,12 @@ security:
     keystoreKey: kafka.keystore.jks
     truststoreKey: kafka.truststore.jks
     mountPath: /opt/kafka/config/certs
-    passwordsExistingSecret: vault-kafka-secret
+    passwordsExistingSecret: kafka-credentials
     keystorePasswordKey: keystore-password
     truststorePasswordKey: truststore-password
   sasl:
     enabled: true
-    jaasExistingSecret: vault-kafka-secret
+    jaasExistingSecret: kafka-credentials
     jaasKey: kafka-server-jaas
     jaasMountPath: /opt/kafka/config/jaas
     kafkaOpts: "-Djava.security.auth.login.config=/opt/kafka/config/jaas/kafka_server_jaas.conf"
@@ -53,7 +53,7 @@ security:
       enabled: true
       mechanism: SCRAM-SHA-512
       iterations: 4096
-      existingSecret: vault-kafka-secret
+      existingSecret: kafka-credentials
       users:
         - name: kafka-client
           passwordKey: client-passwords

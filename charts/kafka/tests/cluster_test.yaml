@@ -95,22 +95,23 @@ tests:
       listeners.client.protocol: SASL_SSL
       listeners.controller.protocol: SSL
       listeners.interBroker.protocol: SSL
+      probes.broker.readiness.type: kafkaApiVersions
       probes.broker.readiness.kafkaApiVersions.bootstrapServer: localhost:9092
       probes.broker.readiness.kafkaApiVersions.securityProtocol: SASL_SSL
       probes.broker.readiness.kafkaApiVersions.saslMechanism: SCRAM-SHA-512
       probes.broker.readiness.kafkaApiVersions.username: kafka-client
-      probes.broker.readiness.kafkaApiVersions.passwordSecretRef.name: vault-kafka-secret
+      probes.broker.readiness.kafkaApiVersions.passwordSecretRef.name: kafka-credentials
       probes.broker.readiness.kafkaApiVersions.passwordSecretRef.key: client-passwords
       probes.broker.readiness.kafkaApiVersions.truststoreLocation: /opt/kafka/config/certs/kafka.truststore.jks
-      probes.broker.readiness.kafkaApiVersions.truststorePasswordSecretRef.name: vault-kafka-secret
+      probes.broker.readiness.kafkaApiVersions.truststorePasswordSecretRef.name: kafka-credentials
       probes.broker.readiness.kafkaApiVersions.truststorePasswordSecretRef.key: truststore-password
       security.tls.enabled: true
       security.tls.existingSecret: kafka-jks-keystore
-      security.tls.passwordsExistingSecret: vault-kafka-secret
+      security.tls.passwordsExistingSecret: kafka-credentials
       security.sasl.enabled: true
-      security.sasl.jaasExistingSecret: vault-kafka-secret
+      security.sasl.jaasExistingSecret: kafka-credentials
       security.sasl.scramBootstrap.enabled: true
-      security.sasl.scramBootstrap.existingSecret: vault-kafka-secret
+      security.sasl.scramBootstrap.existingSecret: kafka-credentials
       security.sasl.scramBootstrap.users:
         - name: kafka-client
           passwordKey: client-passwords
@@ -125,7 +126,7 @@ tests:
             name: KAFKA_PROBE_PASSWORD
             valueFrom:
               secretKeyRef:
-                name: vault-kafka-secret
+                name: kafka-credentials
                 key: client-passwords
       - contains:
           path: spec.template.spec.containers[0].env
@@ -133,7 +134,7 @@ tests:
             name: KAFKA_SCRAM_BOOTSTRAP_PASSWORD_0
             valueFrom:
               secretKeyRef:
-                name: vault-kafka-secret
+                name: kafka-credentials
                 key: client-passwords
       - contains:
           path: spec.template.spec.containers[0].volumeMounts
@@ -152,7 +153,7 @@ tests:
     set:
       architecture: cluster
       security.sasl.scramBootstrap.enabled: true
-      security.sasl.scramBootstrap.existingSecret: vault-kafka-secret
+      security.sasl.scramBootstrap.existingSecret: kafka-credentials
       security.sasl.scramBootstrap.users:
         - name: kafka-client
           passwordKey: client-passwords
