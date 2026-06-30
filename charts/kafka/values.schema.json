@@ -85,6 +85,11 @@
             "port": {
               "type": "integer",
               "description": "Client listener port"
+            },
+            "protocol": {
+              "type": "string",
+              "description": "Client listener security protocol",
+              "enum": ["PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL"]
             }
           }
         },
@@ -95,6 +100,11 @@
             "port": {
               "type": "integer",
               "description": "Controller listener port"
+            },
+            "protocol": {
+              "type": "string",
+              "description": "Controller listener security protocol",
+              "enum": ["PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL"]
             }
           }
         },
@@ -105,6 +115,106 @@
             "port": {
               "type": "integer",
               "description": "Inter-broker listener port (cluster mode only)"
+            },
+            "protocol": {
+              "type": "string",
+              "description": "Inter-broker listener security protocol",
+              "enum": ["PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL"]
+            }
+          }
+        }
+      }
+    },
+    "probes": {
+      "type": "object",
+      "description": "Probe configuration",
+      "properties": {
+        "broker": {
+          "type": "object",
+          "description": "Broker probe configuration",
+          "properties": {
+            "readiness": {
+              "type": "object",
+              "description": "Broker readiness probe configuration",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Broker readiness probe type",
+                  "enum": ["tcpSocket", "kafkaApiVersions"]
+                },
+                "initialDelaySeconds": {
+                  "type": "integer",
+                  "description": "Initial delay for the broker readiness probe"
+                },
+                "periodSeconds": {
+                  "type": "integer",
+                  "description": "Period for the broker readiness probe"
+                },
+                "timeoutSeconds": {
+                  "type": "integer",
+                  "description": "Timeout for the broker readiness probe"
+                },
+                "failureThreshold": {
+                  "type": "integer",
+                  "description": "Failure threshold for the broker readiness probe"
+                },
+                "tcpSocket": {
+                  "type": "object",
+                  "description": "tcpSocket broker readiness probe settings",
+                  "properties": {
+                    "port": {
+                      "oneOf": [
+                        { "type": "string" },
+                        { "type": "integer" }
+                      ],
+                      "description": "Named or numeric port used by tcpSocket broker readiness probes"
+                    }
+                  }
+                },
+                "kafkaApiVersions": {
+                  "type": "object",
+                  "description": "kafka-broker-api-versions.sh broker readiness probe settings",
+                  "properties": {
+                    "bootstrapServer": {
+                      "type": "string",
+                      "description": "Bootstrap server used by the readiness probe. Empty defaults to localhost:<listeners.client.port>."
+                    },
+                    "securityProtocol": {
+                      "type": "string",
+                      "description": "Security protocol used by the readiness probe",
+                      "enum": ["PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL"]
+                    },
+                    "saslMechanism": {
+                      "type": "string",
+                      "description": "SASL mechanism used by the readiness probe"
+                    },
+                    "username": {
+                      "type": "string",
+                      "description": "SASL username used by the readiness probe"
+                    },
+                    "passwordSecretRef": {
+                      "type": "object",
+                      "description": "Existing Secret reference for the readiness probe SASL password",
+                      "properties": {
+                        "name": { "type": "string" },
+                        "key": { "type": "string" }
+                      }
+                    },
+                    "truststoreLocation": {
+                      "type": "string",
+                      "description": "Truststore location used by SSL readiness probes"
+                    },
+                    "truststorePasswordSecretRef": {
+                      "type": "object",
+                      "description": "Existing Secret reference for the readiness probe truststore password",
+                      "properties": {
+                        "name": { "type": "string" },
+                        "key": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -395,6 +505,121 @@
             "labels": {
               "type": "object",
               "description": "ServiceMonitor labels"
+            }
+          }
+        }
+      }
+    },
+    "security": {
+      "type": "object",
+      "description": "Security integration settings for externally managed TLS and SASL assets",
+      "properties": {
+        "tls": {
+          "type": "object",
+          "description": "Externally managed TLS Secret mount settings",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Mount an externally managed TLS Secret into Kafka pods"
+            },
+            "type": {
+              "type": "string",
+              "description": "TLS store type",
+              "enum": ["JKS"]
+            },
+            "existingSecret": {
+              "type": "string",
+              "description": "Existing Secret containing Kafka keystore and truststore files"
+            },
+            "keystoreKey": {
+              "type": "string",
+              "description": "Secret key containing the Kafka keystore"
+            },
+            "truststoreKey": {
+              "type": "string",
+              "description": "Secret key containing the Kafka truststore"
+            },
+            "mountPath": {
+              "type": "string",
+              "description": "Mount path for the Kafka keystore and truststore files"
+            },
+            "passwordsExistingSecret": {
+              "type": "string",
+              "description": "Existing Secret containing keystore and truststore passwords"
+            },
+            "keystorePasswordKey": {
+              "type": "string",
+              "description": "Secret key containing the Kafka keystore password"
+            },
+            "truststorePasswordKey": {
+              "type": "string",
+              "description": "Secret key containing the Kafka truststore password"
+            }
+          }
+        },
+        "sasl": {
+          "type": "object",
+          "description": "Externally managed SASL JAAS Secret mount settings",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Mount an externally managed JAAS Secret into Kafka pods"
+            },
+            "jaasExistingSecret": {
+              "type": "string",
+              "description": "Existing Secret containing the Kafka server JAAS file"
+            },
+            "jaasKey": {
+              "type": "string",
+              "description": "Secret key containing the Kafka server JAAS file"
+            },
+            "jaasMountPath": {
+              "type": "string",
+              "description": "Mount path for the Kafka server JAAS file"
+            },
+            "kafkaOpts": {
+              "type": "string",
+              "description": "KAFKA_OPTS value appended when SASL is enabled"
+            },
+            "scramBootstrap": {
+              "type": "object",
+              "description": "SCRAM credential seeding during first KRaft storage format",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Seed SCRAM credentials during first KRaft storage format with kafka-storage.sh --add-scram"
+                },
+                "mechanism": {
+                  "type": "string",
+                  "description": "SCRAM mechanism to seed during first KRaft storage format",
+                  "enum": ["SCRAM-SHA-256", "SCRAM-SHA-512"]
+                },
+                "iterations": {
+                  "type": "integer",
+                  "description": "SCRAM iterations to seed during first KRaft storage format"
+                },
+                "existingSecret": {
+                  "type": "string",
+                  "description": "Existing Secret containing SCRAM bootstrap passwords"
+                },
+                "users": {
+                  "type": "array",
+                  "description": "SCRAM users to seed during first KRaft storage format",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "SCRAM username"
+                      },
+                      "passwordKey": {
+                        "type": "string",
+                        "description": "Secret key containing the SCRAM password. If comma-separated, the first value is used."
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }

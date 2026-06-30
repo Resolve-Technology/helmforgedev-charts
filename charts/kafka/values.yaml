@@ -54,12 +54,60 @@ listeners:
   client:
     # -- Client listener port
     port: 9092
+    # -- Client listener security protocol
+    protocol: PLAINTEXT
   controller:
     # -- Controller listener port
     port: 9093
+    # -- Controller listener security protocol
+    protocol: PLAINTEXT
   interBroker:
     # -- Inter-broker listener port (cluster mode only)
     port: 9094
+    # -- Inter-broker listener security protocol
+    protocol: PLAINTEXT
+
+# =============================================================================
+# Probes
+# =============================================================================
+
+probes:
+  broker:
+    readiness:
+      # -- Broker readiness probe type: tcpSocket | kafkaApiVersions
+      type: kafkaApiVersions
+      # -- Initial delay for the broker readiness probe
+      initialDelaySeconds: 10
+      # -- Period for the broker readiness probe
+      periodSeconds: 10
+      # -- Timeout for the broker readiness probe
+      timeoutSeconds: 5
+      # -- Failure threshold for the broker readiness probe
+      failureThreshold: 6
+      tcpSocket:
+        # -- Named or numeric port used by tcpSocket broker readiness probes
+        port: client
+      kafkaApiVersions:
+        # -- Bootstrap server used by kafka-broker-api-versions.sh readiness probes. Empty defaults to localhost:<listeners.client.port>.
+        bootstrapServer: ""
+        # -- Client security protocol used by kafka-broker-api-versions.sh readiness probes
+        securityProtocol: PLAINTEXT
+        # -- SASL mechanism used when securityProtocol is SASL_PLAINTEXT or SASL_SSL
+        saslMechanism: SCRAM-SHA-512
+        # -- SASL username used when securityProtocol is SASL_PLAINTEXT or SASL_SSL
+        username: ""
+        passwordSecretRef:
+          # -- Existing Secret containing the SASL password for the broker readiness probe
+          name: ""
+          # -- Secret key containing the SASL password for the broker readiness probe
+          key: ""
+        # -- Truststore location used when securityProtocol is SSL or SASL_SSL
+        truststoreLocation: ""
+        truststorePasswordSecretRef:
+          # -- Existing Secret containing the truststore password for the broker readiness probe
+          name: ""
+          # -- Secret key containing the truststore password for the broker readiness probe
+          key: ""
 
 service:
   # -- Client bootstrap service type
@@ -208,6 +256,51 @@ metrics:
 # =============================================================================
 # Security and Scheduling
 # =============================================================================
+
+security:
+  tls:
+    # -- Mount an externally managed TLS Secret into Kafka pods
+    enabled: false
+    # -- TLS store type. JKS is supported for mounting existing Kafka keystore/truststore files.
+    type: JKS
+    # -- Existing Secret containing Kafka keystore and truststore files
+    existingSecret: ""
+    # -- Secret key containing the Kafka keystore
+    keystoreKey: kafka.keystore.jks
+    # -- Secret key containing the Kafka truststore
+    truststoreKey: kafka.truststore.jks
+    # -- Mount path for the Kafka keystore and truststore files
+    mountPath: /opt/kafka/config/certs
+    # -- Existing Secret containing keystore and truststore passwords
+    passwordsExistingSecret: ""
+    # -- Secret key containing the Kafka keystore password
+    keystorePasswordKey: keystore-password
+    # -- Secret key containing the Kafka truststore password
+    truststorePasswordKey: truststore-password
+  sasl:
+    # -- Mount an externally managed JAAS Secret into Kafka pods
+    enabled: false
+    # -- Existing Secret containing the Kafka server JAAS file
+    jaasExistingSecret: ""
+    # -- Secret key containing the Kafka server JAAS file
+    jaasKey: kafka-server-jaas
+    # -- Mount path for the Kafka server JAAS file
+    jaasMountPath: /opt/kafka/config/jaas
+    # -- KAFKA_OPTS value appended when SASL is enabled
+    kafkaOpts: "-Djava.security.auth.login.config=/opt/kafka/config/jaas/kafka_server_jaas.conf"
+    scramBootstrap:
+      # -- Seed SCRAM credentials during first KRaft storage format with kafka-storage.sh --add-scram
+      enabled: false
+      # -- SCRAM mechanism to seed during first KRaft storage format
+      mechanism: SCRAM-SHA-512
+      # -- SCRAM iterations to seed during first KRaft storage format
+      iterations: 4096
+      # -- Existing Secret containing SCRAM bootstrap passwords
+      existingSecret: ""
+      users: []
+      # users:
+      #   - name: kafka-client
+      #     passwordKey: client-passwords
 
 podSecurityContext:
   fsGroup: 1000

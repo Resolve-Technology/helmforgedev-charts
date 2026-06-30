@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+architecture: cluster
+
+image:
+  tag: "4.0.0"
+
+listeners:
+  client:
+    port: 9092
+    protocol: SASL_SSL
+  controller:
+    port: 9093
+    protocol: SSL
+  interBroker:
+    port: 9094
+    protocol: SSL
+
+probes:
+  broker:
+    readiness:
+      type: kafkaApiVersions
+      kafkaApiVersions:
+        bootstrapServer: localhost:9092
+        securityProtocol: SASL_SSL
+        saslMechanism: SCRAM-SHA-512
+        username: kafka-client
+        passwordSecretRef:
+          name: vault-kafka-secret
+          key: client-passwords
+        truststoreLocation: /opt/kafka/config/certs/kafka.truststore.jks
+        truststorePasswordSecretRef:
+          name: vault-kafka-secret
+          key: truststore-password
+
+security:
+  tls:
+    enabled: true
+    type: JKS
+    existingSecret: kafka-jks-keystore
+    keystoreKey: kafka.keystore.jks
+    truststoreKey: kafka.truststore.jks
+    mountPath: /opt/kafka/config/certs
+    passwordsExistingSecret: vault-kafka-secret
+    keystorePasswordKey: keystore-password
+    truststorePasswordKey: truststore-password
+  sasl:
+    enabled: true
+    jaasExistingSecret: vault-kafka-secret
+    jaasKey: kafka-server-jaas
+    jaasMountPath: /opt/kafka/config/jaas
+    kafkaOpts: "-Djava.security.auth.login.config=/opt/kafka/config/jaas/kafka_server_jaas.conf"
+    scramBootstrap:
+      enabled: true
+      mechanism: SCRAM-SHA-512
+      iterations: 4096
+      existingSecret: vault-kafka-secret
+      users:
+        - name: kafka-client
+          passwordKey: client-passwords

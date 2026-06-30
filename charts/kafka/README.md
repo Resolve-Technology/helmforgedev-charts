@@ -36,6 +36,9 @@ helm install kafka oci://ghcr.io/helmforgedev/helm/kafka -f values.yaml
 - persistent storage for single-broker, controllers, and brokers
 - automatic cleanup of `lost+found` directories in PVCs (ext4/xfs compatibility)
 - stable in-cluster advertised listeners for brokers
+- listener protocol configuration for client, controller, and inter-broker listeners
+- externally managed JKS TLS and JAAS SASL Secret mounts
+- optional first-format SCRAM seeding from existing Secrets with `kafka-storage.sh --add-scram`
 - explicit KRaft cluster ID and controller directory ID secret handling
 - optional Prometheus metrics through a SHA-256 verified JMX exporter javaagent
 - optional `ServiceMonitor`
@@ -46,7 +49,7 @@ helm install kafka oci://ghcr.io/helmforgedev/helm/kafka -f values.yaml
 
 - ZooKeeper mode
 - external listeners or cloud load balancer matrices
-- TLS, SASL, ACLs, and credential lifecycle
+- TLS/SASL credential lifecycle, online SCRAM rotation, ACL lifecycle, certificate generation
 - ecosystem components such as Kafka Connect, MirrorMaker, Schema Registry, or UIs
 
 ## Official references
@@ -114,13 +117,86 @@ metrics:
     enabled: true
 ```
 
+Broker readiness with `tcpSocket`:
+
+```yaml
+probes:
+  broker:
+    readiness:
+      type: tcpSocket
+      tcpSocket:
+        port: client
+```
+
+Broker readiness with a real `SASL_SSL` Kafka API check:
+
+```yaml
+listeners:
+  client:
+    port: 9092
+    protocol: SASL_SSL
+  controller:
+    port: 9093
+    protocol: SSL
+  interBroker:
+    port: 9094
+    protocol: SSL
+
+probes:
+  broker:
+    readiness:
+      type: kafkaApiVersions
+      kafkaApiVersions:
+        bootstrapServer: localhost:9092
+        securityProtocol: SASL_SSL
+        saslMechanism: SCRAM-SHA-512
+        username: kafka-client
+        passwordSecretRef:
+          name: vault-kafka-secret
+          key: client-passwords
+        truststoreLocation: /opt/kafka/config/certs/kafka.truststore.jks
+        truststorePasswordSecretRef:
+          name: vault-kafka-secret
+          key: truststore-password
+```
+
+BYO JKS TLS and JAAS SASL mounts:
+
+```yaml
+security:
+  tls:
+    enabled: true
+    type: JKS
+    existingSecret: kafka-jks-keystore
+    keystoreKey: kafka.keystore.jks
+    truststoreKey: kafka.truststore.jks
+    mountPath: /opt/kafka/config/certs
+    passwordsExistingSecret: vault-kafka-secret
+    keystorePasswordKey: keystore-password
+    truststorePasswordKey: truststore-password
+  sasl:
+    enabled: true
+    jaasExistingSecret: vault-kafka-secret
+    jaasKey: kafka-server-jaas
+    jaasMountPath: /opt/kafka/config/jaas
+    kafkaOpts: "-Djava.security.auth.login.config=/opt/kafka/config/jaas/kafka_server_jaas.conf"
+    scramBootstrap:
+      enabled: true
+      mechanism: SCRAM-SHA-512
+      iterations: 4096
+      existingSecret: vault-kafka-secret
+      users:
+        - name: kafka-client
+          passwordKey: client-passwords
+```
+
 ## Production direction
 
 - use `cluster` in production
 - keep dedicated controllers and brokers
 - validate topic creation, producer, and consumer flows before promotion
 - keep persistence enabled for both controllers and brokers
-- treat external access, TLS, and auth as deliberate follow-up work rather than hidden defaults
+- keep TLS/SASL secret material, online credential rotation, and ACLs managed deliberately outside this chart
 
 ## Main values
 
@@ -134,8 +210,15 @@ metrics:
 | `service.ipFamilies` | Service IP families for client, headless, and metrics Services | `[]` |
 | `kraft.existingSecret` | Existing secret for cluster ID and controller directory IDs | `""` |
 | `listeners.client.port` | Kafka client port | `9092` |
+| `listeners.client.protocol` | Kafka client listener protocol | `PLAINTEXT` |
 | `listeners.controller.port` | KRaft controller port | `9093` |
+| `listeners.controller.protocol` | KRaft controller listener protocol | `PLAINTEXT` |
 | `listeners.interBroker.port` | Inter-broker port | `9094` |
+| `listeners.interBroker.protocol` | Inter-broker listener protocol | `PLAINTEXT` |
+| `probes.broker.readiness.type` | Broker readiness probe type: `tcpSocket` or `kafkaApiVersions` | `kafkaApiVersions` |
+| `security.tls.enabled` | Mount and configure externally managed JKS TLS stores | `false` |
+| `security.sasl.enabled` | Mount externally managed JAAS config and append `KAFKA_OPTS` | `false` |
+| `security.sasl.scramBootstrap.enabled` | Seed SCRAM users during first KRaft storage format from an existing Secret | `false` |
 | `config.numPartitions` | Default partitions for new topics | `3` |
 | `config.autoCreateTopicsEnabled` | Enable automatic topic creation | `false` |
 | `singleBroker.persistence.enabled` | Enable PVC in single-broker mode | `true` |
@@ -165,6 +248,7 @@ The `ci/` directory covers the main supported paths:
 - `combined-mode.yaml`
 - `metrics.yaml`
 - `cluster-tuned.yaml`
+- `cluster-secured.yaml`
 
 ## Examples
 

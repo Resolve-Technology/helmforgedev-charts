@@ -62,3 +62,111 @@ tests:
     asserts:
       - hasDocuments:
           count: 2
+
+  - it: renders listener security protocol map from listener values
+    set:
+      architecture: cluster
+      listeners.client.protocol: SASL_SSL
+      listeners.controller.protocol: SSL
+      listeners.interBroker.protocol: SSL
+    template: templates/configmap-scripts.yaml
+    asserts:
+      - matchRegex:
+          path: data["start.sh"]
+          pattern: listener.security.protocol.map=CLIENT:SASL_SSL,CONTROLLER:SSL,INTERNAL:SSL
+
+  - it: renders tcpSocket broker readiness when requested
+    set:
+      architecture: cluster
+      probes.broker.readiness.type: tcpSocket
+      probes.broker.readiness.tcpSocket.port: client
+    template: templates/statefulset-cluster.yaml
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-kafka-broker
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.tcpSocket.port
+          value: client
+
+  - it: renders SASL_SSL kafkaApiVersions broker readiness and BYO TLS/SASL mounts
+    set:
+      architecture: cluster
+      listeners.client.protocol: SASL_SSL
+      listeners.controller.protocol: SSL
+      listeners.interBroker.protocol: SSL
+      probes.broker.readiness.kafkaApiVersions.bootstrapServer: localhost:9092
+      probes.broker.readiness.kafkaApiVersions.securityProtocol: SASL_SSL
+      probes.broker.readiness.kafkaApiVersions.saslMechanism: SCRAM-SHA-512
+      probes.broker.readiness.kafkaApiVersions.username: kafka-client
+      probes.broker.readiness.kafkaApiVersions.passwordSecretRef.name: vault-kafka-secret
+      probes.broker.readiness.kafkaApiVersions.passwordSecretRef.key: client-passwords
+      probes.broker.readiness.kafkaApiVersions.truststoreLocation: /opt/kafka/config/certs/kafka.truststore.jks
+      probes.broker.readiness.kafkaApiVersions.truststorePasswordSecretRef.name: vault-kafka-secret
+      probes.broker.readiness.kafkaApiVersions.truststorePasswordSecretRef.key: truststore-password
+      security.tls.enabled: true
+      security.tls.existingSecret: kafka-jks-keystore
+      security.tls.passwordsExistingSecret: vault-kafka-secret
+      security.sasl.enabled: true
+      security.sasl.jaasExistingSecret: vault-kafka-secret
+      security.sasl.scramBootstrap.enabled: true
+      security.sasl.scramBootstrap.existingSecret: vault-kafka-secret
+      security.sasl.scramBootstrap.users:
+        - name: kafka-client
+          passwordKey: client-passwords
+    template: templates/statefulset-cluster.yaml
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-kafka-broker
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_PROBE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: vault-kafka-secret
+                key: client-passwords
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SCRAM_BOOTSTRAP_PASSWORD_0
+            valueFrom:
+              secretKeyRef:
+                name: vault-kafka-secret
+                key: client-passwords
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: kafka-tls
+            mountPath: /opt/kafka/config/certs
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: kafka-jaas
+            mountPath: /opt/kafka/config/jaas
+            readOnly: true
+
+  - it: renders first-format SCRAM bootstrap for explicit client user only
+    set:
+      architecture: cluster
+      security.sasl.scramBootstrap.enabled: true
+      security.sasl.scramBootstrap.existingSecret: vault-kafka-secret
+      security.sasl.scramBootstrap.users:
+        - name: kafka-client
+          passwordKey: client-passwords
+    template: templates/configmap-scripts.yaml
+    asserts:
+      - matchRegex:
+          path: data["start.sh"]
+          pattern: --add-scram
+      - matchRegex:
+          path: data["start.sh"]
+          pattern: name=kafka-client,iterations=4096
+      - matchRegex:
+          path: data["start.sh"]
+          pattern: password=.*scram_bootstrap_password_0
+      - notMatchRegex:
+          path: data["start.sh"]
+          pattern: inter_broker_user|controller_user|admin

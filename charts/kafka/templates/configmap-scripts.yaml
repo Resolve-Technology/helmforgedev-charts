@@ -22,7 +22,7 @@ data:
     process.roles=__PROCESS_ROLES__
     controller.listener.names=CONTROLLER
     controller.quorum.bootstrap.servers={{ include "kafka.controllerBootstrapServers" . }}
-    listener.security.protocol.map=CLIENT:PLAINTEXT,CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT
+    listener.security.protocol.map={{ include "kafka.listenerProtocolMap" . }}
     listeners=__LISTENERS__
     advertised.listeners=__ADVERTISED_LISTENERS__
     log.dirs=${data_dir}
@@ -36,6 +36,19 @@ data:
     transaction.state.log.min.isr=__TRANSACTION_MIN_ISR__
     min.insync.replicas=__MIN_ISR__
     EOF
+
+    {{- if .Values.security.tls.enabled }}
+    cat >> "${config_file}" <<EOF
+    ssl.keystore.type={{ .Values.security.tls.type | upper }}
+    ssl.keystore.location={{ .Values.security.tls.mountPath }}/{{ .Values.security.tls.keystoreKey }}
+    ssl.keystore.password=${KAFKA_TLS_KEYSTORE_PASSWORD}
+    ssl.key.password=${KAFKA_TLS_KEYSTORE_PASSWORD}
+    ssl.truststore.type={{ .Values.security.tls.type | upper }}
+    ssl.truststore.location={{ .Values.security.tls.mountPath }}/{{ .Values.security.tls.truststoreKey }}
+    ssl.truststore.password=${KAFKA_TLS_TRUSTSTORE_PASSWORD}
+    EOF
+
+    {{- end }}
 
     {{- with .Values.config.common }}
     cat >> "${config_file}" <<'EOF'
@@ -61,11 +74,21 @@ data:
       {{- end }}
       echo "inter.broker.listener.name=CLIENT" >> "${config_file}"
       if [ ! -f "${data_dir}/meta.properties" ]; then
+        {{- if .Values.security.sasl.scramBootstrap.enabled }}
+        {{- include "kafka.scramBootstrapPrepare" . | nindent 8 }}
+        /opt/kafka/bin/kafka-storage.sh format \
+          --ignore-formatted \
+          --config "${config_file}" \
+          {{- include "kafka.scramBootstrapFormatArgs" . | nindent 10 }}
+          --cluster-id "${cluster_id}" \
+          --standalone
+        {{- else }}
         /opt/kafka/bin/kafka-storage.sh format \
           --ignore-formatted \
           --config "${config_file}" \
           --cluster-id "${cluster_id}" \
           --standalone
+        {{- end }}
       fi
     elif [ "${component}" = "controller" ]; then
       initial_controllers=""
@@ -111,11 +134,21 @@ data:
     EOF
       {{- end }}
       if [ ! -f "${data_dir}/meta.properties" ]; then
+        {{- if .Values.security.sasl.scramBootstrap.enabled }}
+        {{- include "kafka.scramBootstrapPrepare" . | nindent 8 }}
+        /opt/kafka/bin/kafka-storage.sh format \
+          --ignore-formatted \
+          --config "${config_file}" \
+          {{- include "kafka.scramBootstrapFormatArgs" . | nindent 10 }}
+          --cluster-id "${cluster_id}" \
+          --initial-controllers "${initial_controllers}"
+        {{- else }}
         /opt/kafka/bin/kafka-storage.sh format \
           --ignore-formatted \
           --config "${config_file}" \
           --cluster-id "${cluster_id}" \
           --initial-controllers "${initial_controllers}"
+        {{- end }}
       fi
     else
       broker_id=$(({{ .Values.cluster.controllers.replicaCount }} + ordinal))
@@ -137,11 +170,21 @@ data:
     EOF
       {{- end }}
       if [ ! -f "${data_dir}/meta.properties" ]; then
+        {{- if .Values.security.sasl.scramBootstrap.enabled }}
+        {{- include "kafka.scramBootstrapPrepare" . | nindent 8 }}
+        /opt/kafka/bin/kafka-storage.sh format \
+          --ignore-formatted \
+          --config "${config_file}" \
+          {{- include "kafka.scramBootstrapFormatArgs" . | nindent 10 }}
+          --cluster-id "${cluster_id}" \
+          --no-initial-controllers
+        {{- else }}
         /opt/kafka/bin/kafka-storage.sh format \
           --ignore-formatted \
           --config "${config_file}" \
           --cluster-id "${cluster_id}" \
           --no-initial-controllers
+        {{- end }}
       fi
     fi
 

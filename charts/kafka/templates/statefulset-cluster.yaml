@@ -116,10 +116,12 @@ spec:
               value: controller
             - name: KAFKA_DATA_DIR
               value: /var/lib/kafka/controller-data
-            {{- if .Values.metrics.enabled }}
+            {{- $controllerKafkaOpts := include "kafka.kafkaOpts" . }}
+            {{- if $controllerKafkaOpts }}
             - name: KAFKA_OPTS
-              value: "-javaagent:/opt/jmx-exporter/jmx_prometheus_javaagent.jar={{ .Values.metrics.port }}:/etc/jmx-exporter/config.yaml"
+              value: {{ $controllerKafkaOpts | quote }}
             {{- end }}
+            {{- include "kafka.securityEnv" . | nindent 12 }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -173,6 +175,7 @@ spec:
             - name: kafka-scripts
               mountPath: /opt/helmforge/kafka
               readOnly: true
+            {{- include "kafka.securityVolumeMounts" . | nindent 12 }}
             {{- if .Values.metrics.enabled }}
             - name: jmx-agent
               mountPath: /opt/jmx-exporter
@@ -192,6 +195,7 @@ spec:
           configMap:
             name: {{ include "kafka.scriptsConfigMapName" . }}
             defaultMode: 0555
+        {{- include "kafka.securityVolumes" . | nindent 8 }}
         {{- if .Values.metrics.enabled }}
         - name: jmx-agent
           emptyDir: {}
@@ -337,10 +341,13 @@ spec:
               value: broker
             - name: KAFKA_DATA_DIR
               value: /var/lib/kafka/data
-            {{- if .Values.metrics.enabled }}
+            {{- $brokerKafkaOpts := include "kafka.kafkaOpts" . }}
+            {{- if $brokerKafkaOpts }}
             - name: KAFKA_OPTS
-              value: "-javaagent:/opt/jmx-exporter/jmx_prometheus_javaagent.jar={{ .Values.metrics.port }}:/etc/jmx-exporter/config.yaml"
+              value: {{ $brokerKafkaOpts | quote }}
             {{- end }}
+            {{- include "kafka.securityEnv" . | nindent 12 }}
+            {{- include "kafka.brokerReadinessEnv" . | nindent 12 }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -363,16 +370,7 @@ spec:
             periodSeconds: 15
             timeoutSeconds: 5
             failureThreshold: 6
-          readinessProbe:
-            exec:
-              command:
-                - /bin/sh
-                - -ec
-                - KAFKA_OPTS= /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:{{ .Values.listeners.client.port }} >/dev/null 2>&1
-            initialDelaySeconds: 10
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 6
+          {{- include "kafka.brokerReadinessProbe" . | nindent 10 }}
           startupProbe:
             tcpSocket:
               port: client
@@ -395,6 +393,7 @@ spec:
             - name: kafka-scripts
               mountPath: /opt/helmforge/kafka
               readOnly: true
+            {{- include "kafka.securityVolumeMounts" . | nindent 12 }}
             {{- if .Values.metrics.enabled }}
             - name: jmx-agent
               mountPath: /opt/jmx-exporter
@@ -414,6 +413,7 @@ spec:
           configMap:
             name: {{ include "kafka.scriptsConfigMapName" . }}
             defaultMode: 0555
+        {{- include "kafka.securityVolumes" . | nindent 8 }}
         {{- if .Values.metrics.enabled }}
         - name: jmx-agent
           emptyDir: {}
